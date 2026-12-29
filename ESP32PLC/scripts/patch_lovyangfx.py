@@ -13,7 +13,9 @@
 # (4 on GDMA chips, 8 on AXI-DMA chips). heap_caps_free() releases aligned allocations,
 # so the frees stay as they are.
 #
-# Reported upstream: see CHANGELOG.md. Drop this script once a LovyanGFX release has the fix.
+# Reported upstream: https://github.com/lovyan03/LovyanGFX/issues/1055
+# Fix PR:            https://github.com/lovyan03/LovyanGFX/pull/1056
+# Drop this script (and its line in platformio.ini) once a LovyanGFX release has the fix.
 #
 # Runs before every build; idempotent. Fails the build if LovyanGFX changed so that
 # the patch no longer applies (re-check the fix when upgrading the library).

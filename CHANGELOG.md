@@ -20,7 +20,7 @@ S31-only branch (Arduino core 4.0.0 / IDF 6.1.1, pioarduino 61.04.00, board `esp
 - Removed for now, because their S3 pins are Ethernet or TFT pins on the S31: the boot-button reset (no button on the S31 boards; reset from the web UI), the analog joystick (PCF8574 driver to follow), S3 shield I/O (device type 1), and the LED strip and OneWire modules (moving to the RP2040 I/O co-processor).
 
 **Libraries and build**
-- Display moved from TFT_eSPI to LovyanGFX 1.3.2. `scripts/patch_lovyangfx.py` fixes its SPI DMA on the S31: descriptors must be 8-byte aligned for the AXI-DMA, and an unaligned one hung the boot on the first image draw.
+- Display moved from TFT_eSPI to LovyanGFX 1.3.2. `scripts/patch_lovyangfx.py` fixes its SPI DMA on the S31: descriptors must be 8-byte aligned for the AXI-DMA, and an unaligned one hung the boot on the first image draw. Reported upstream as [LovyanGFX#1055](https://github.com/lovyan03/LovyanGFX/issues/1055), fix in [#1056](https://github.com/lovyan03/LovyanGFX/pull/1056).
 - ESP32Async AsyncTCP 3.6.1 + ESPAsyncWebServer 3.12.1; FastLED from git master (`eb3b312e`). `Devices/FastLEDSafe.h` hides the `ERROR`/`LOG`/`NOTIFY`/`DEBUG` log macros from FastLED's headers.
 - C files build as C17 (`scripts/cstd.py`); the framework's C23 default breaks the QRCode library.
 - Unused S3 board and partition files removed; `partitions_8mb.csv` kept on the 16 MB module.
