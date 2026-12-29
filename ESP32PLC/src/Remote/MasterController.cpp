@@ -1,3 +1,4 @@
+#include "HAL/Board.h"
 #include "MasterController.h"
 #include "RemoteDeviceType.h"
 #include <Arduino.h>
@@ -6,7 +7,7 @@
 #include "FileSystem/FSInterface.h"
 
 // timeout=500ms, minPoll=10ms — Modbus spec only needs ~1ms at 38400 baud; 200ms default wrecks fire sequence timing
-ModbusMasterController master(Serial1, 38400, 16, 17, 20, 500, 10);
+ModbusMasterController master(Serial1, 38400, PIN_RS485_RX, PIN_RS485_TX, PIN_RS485_DIR, 500, 10);
 static RemoteMaster    remoteMaster;
 
 // MQTT publish bridge — called by RemoteMaster for online/offline events.

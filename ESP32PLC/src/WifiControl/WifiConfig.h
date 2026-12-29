@@ -1,13 +1,20 @@
 #ifndef WIFICONFIG_H
 #define  WIFICONFIG_H
 
+#include <Arduino.h>
+
 #define WIFI_STA_MODE 1
 #define WIFI_AP_MODE 2
 
-char SetupWiFi(void);
-void WiFiRecoveryLoop(void);
-char GetWiFisetupMode(void);
-String GetIPStr();
+// Wi-Fi primitives — the link policy (Ethernet primary, Wi-Fi fallback) lives in
+// HAL/Net/NetManager. These only drive the radio.
+void WiFiBeginSTA();                 // non-blocking connect with the saved SSID
+void WiFiStartAP(bool recovery);     // setup AP (recovery = STA failed)
+void WiFiStop();                     // radio off
+void WiFiApplyHostname();            // re-apply hostname to the STA netif
+
+char   GetWiFisetupMode(void);       // saved Wi-Fi mode (STA/AP)
+String GetIPStr();                   // address of the active link
 String GetAPPassword();
 String GetSanitizedHostname();
 

@@ -13,6 +13,7 @@
 #include "Modules/ModuleManager.h"
 #include "Remote/FwUpdater.h"
 #include <WiFi.h>
+#include "HAL/Net/NetManager.h"
 
 char MQTTActive  = 0;
 char MQTTLockout = 0;
@@ -224,8 +225,8 @@ void MqttLoop(void) {
 
     MQTTreconnect();
 
-    // Outage clock: only while WiFi is really up and it isn't a credentials problem
-    if (WiFi.status() == WL_CONNECTED && !_authFailed()) {
+    // Outage clock: only while the network (ETH or Wi-Fi) is really up and it isn't a credentials problem
+    if (NetIsUp() && !_authFailed()) {
         if (!_mqttDownSince) _mqttDownSince = now;
         else if (now - _mqttDownSince > MQTT_DOWN_REBOOT_MS) _requestReboot("no broker connection for 15 min");
     } else {
@@ -252,7 +253,7 @@ void MQTTStart() {
     // older of two same-ID clients, so two such PLCs knock each other off forever.
     {
         uint8_t mac[6];
-        WiFi.macAddress(mac);
+        NetMacBytes(mac);   // Wi-Fi STA base MAC (unchanged ID with Ethernet)
         snprintf(_mqttClientId, sizeof(_mqttClientId), "ESPPLC-%02X%02X%02X%02X%02X%02X",
                  mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     }

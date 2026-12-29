@@ -14,10 +14,10 @@
 #include "Devices/Log.h"
 #include "Display/TFT.h"
 #include "WifiControl/WifiConfig.h"
+#include "HAL/Net/NetManager.h"
 #include "FileSystem/FSInterface.h"
 #include "Devices/LEDStrip.h"
 #include "Modules/ModuleManager.h"
-#include "Devices/BootReset.h"
 
 unsigned long lastUpdate = 0;
 unsigned long lastSensorScanRate = 0;
@@ -31,7 +31,8 @@ void SystemStart(){
   Serial.begin(115200);
   LogSetup(GetSavedLogLevel(), 1);   // level set on the web Log tab, kept in NVS
   LogRingInit();
-  BootResetStart();   // watches the button for 10 s in the background — see BootReset.cpp
+  // BootResetStart() removed on the S31: no user button (GPIO0 is TFT reset).
+  // Network/factory reset stays available from the web UI.
   ClientIdCreation();
   Log(DEBUG,"LED Start-");
   LEDBoot();
@@ -128,36 +129,14 @@ void SensorUpdateLoop(){
   }
 }
 
-#define WIFI_LOST_REBOOT_MS  (5UL * 60UL * 1000UL)   // 5 min of continuous WiFi loss
-
 void SyncLoop(){
   ArduinoOTA.handle();
   unsigned long now = millis();
   if (now - lastUpdate > 700){
     lastUpdate = now;
     ToggletUserLED();
-    // WiFi loss: the ESP32 reconnects by itself, and the control task keeps
-    // Modbus/inputs/firing running meanwhile — so only reboot if the network has
-    // been gone for WIFI_LOST_REBOOT_MS straight. (It used to reboot ~1 s after
-    // any drop, killing everything on each router blip.) Never while our own AP is
-    // up: WiFiRecoveryLoop() manages the recovery AP.
-    static unsigned long wifiLostSince = 0;
-    bool staMode = (GetWiFisetupMode() != 2);
-    bool apUp    = (WiFi.getMode() & WIFI_AP) != 0;
-    if (staMode && !apUp && WiFi.status() != WL_CONNECTED) {
-      if (!wifiLostSince) {
-        wifiLostSince = now;
-        Log(ERROR, "WiFi: connection lost - reconnecting (reboot only after %lu min)",
-            WIFI_LOST_REBOOT_MS / 60000UL);
-      } else if (now - wifiLostSince > WIFI_LOST_REBOOT_MS) {
-        Log(NOTIFY_FORCE, "WiFi: lost for %lu min - rebooting", WIFI_LOST_REBOOT_MS / 60000UL);
-        delay(500);
-        ESP.restart();
-      }
-    } else if (wifiLostSince) {
-      Log(LOG, "WiFi: reconnected after %lus", (now - wifiLostSince) / 1000);
-      wifiLostSince = 0;
-    }
+    // Link loss / failover / reboot-after-outage is handled by NetLoop()
+    // (HAL/Net/NetManager).
   }
 }
 
@@ -214,8 +193,9 @@ void LEDWebSetOff() {
   ledStrip.setOff();
 }
 
+// 1 = a network link (Ethernet or Wi-Fi station) is up, 0 = none / own AP
 char GetWiFiStatus(void){
-  return(WiFiConnected);
+  return NetIsUp() ? 1 : 0;
 }
 
 String GetClientId(void){
@@ -224,7 +204,7 @@ String GetClientId(void){
 
 void ClientIdCreation(void){
   byte mac[6];
-  WiFi.macAddress(mac);
+  NetMacBytes(mac);   // Wi-Fi STA base MAC, same value as before Ethernet
   clientId = "ESPPLC-";
   clientId = clientId + String(mac[4]) + String(mac[5]);
   Log(NOTIFY_FORCE,"ClientID = %s",clientId.c_str());

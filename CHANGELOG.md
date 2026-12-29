@@ -3,6 +3,28 @@
 Changes to the ESP32PLC firmware and web UI. Newest first. Entries list the commit on the `Dev` branch.
 Library changes in [ESP32ModbusMaster](https://github.com/richcj10/ESP32ModbusMaster) are noted where they affect the PLC.
 
+## 2026-12-29 — ESP32-S31 port, step 1: network HAL (branch `esp32s31`)
+
+S31-only branch (Arduino core 4.0.0 / IDF 6.1.1, pioarduino 61.04.00, board `esp32-s31-coreboard-1`). The S3 build is not kept on this branch.
+
+**Network: Ethernet first, Wi-Fi as fallback**
+- New `src/HAL/Net`: Ethernet driver on IDF `esp_eth` (RGMII YT8531 on the CoreBoard, RMII + generic PHY for the PLC board, internal or external RMII clock), settings in NVS (`eth`), and a network manager that owns the link.
+- Ethernet is used whenever it has an address. Without it for the Wi-Fi fallback time (default 15 s) the PLC joins the saved Wi-Fi network, or opens the setup AP when none is saved. It returns to Ethernet once the link has been up for the hold-off time (default 30 s). No AP while Ethernet is up; with both down, the same recovery AP as before.
+- Ethernet address by DHCP or static (IP, mask, gateway, two DNS servers).
+- The WiFi tab is now **Network**: Ethernet, Failover and Wi-Fi cards plus live status (active link, Ethernet speed, address, gateway, MAC, Wi-Fi RSSI, board). `/config/wifi` returns the Ethernet settings (`eth`) and link status (`link`) and accepts an optional `eth` block. Network reset also clears the Ethernet settings.
+- The captive portal follows the AP at runtime instead of being fixed at boot.
+- The display network page shows the active link, with Ethernet speed or Wi-Fi signal.
+
+**Board pins (`src/HAL/Board.h`, two profiles: S31 CoreBoard (default) and S31 PLC board)**
+- I2C 2/3, status LED GPIO60, RS485 21/22/23, user LED 25, TFT on 0/1/35/38/39/40. Old S3 pins removed from `Define.h`.
+- Removed for now, because their S3 pins are Ethernet or TFT pins on the S31: the boot-button reset (no button on the S31 boards; reset from the web UI), the analog joystick (PCF8574 driver to follow), S3 shield I/O (device type 1), and the LED strip and OneWire modules (moving to the RP2040 I/O co-processor).
+
+**Libraries and build**
+- Display moved from TFT_eSPI to LovyanGFX 1.3.2. `scripts/patch_lovyangfx.py` fixes its SPI DMA on the S31: descriptors must be 8-byte aligned for the AXI-DMA, and an unaligned one hung the boot on the first image draw.
+- ESP32Async AsyncTCP 3.6.1 + ESPAsyncWebServer 3.12.1; FastLED from git master (`eb3b312e`). `Devices/FastLEDSafe.h` hides the `ERROR`/`LOG`/`NOTIFY`/`DEBUG` log macros from FastLED's headers.
+- C files build as C17 (`scripts/cstd.py`); the framework's C23 default breaks the QRCode library.
+- Unused S3 board and partition files removed; `partitions_8mb.csv` kept on the 16 MB module.
+
 ## 2026-10-14 — Control task, MQTT stability
 
 **Critical traffic no longer waits on WiFi or MQTT**

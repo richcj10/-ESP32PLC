@@ -1,4 +1,4 @@
-# ESP32-S3  8 MB flash  —  OTA + LittleFS
+# ESP32-S31 (16 MB module) — 8 MB layout kept, upper 8 MB unused  —  OTA + LittleFS
 # Name,     Type, SubType,  Offset,   Size,     Flags
 nvs,        data, nvs,      0x9000,   0x5000,
 otadata,    data, ota,      0xE000,   0x2000,

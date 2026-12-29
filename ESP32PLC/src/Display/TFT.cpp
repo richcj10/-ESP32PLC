@@ -1,7 +1,7 @@
 
 #include "TFT.h"
+#include "HAL/Board.h"
 #include "HAL/Digital/Digital.h"
-#include <TFT_eSPI.h>
 #include <Arduino.h>
 #include <SPI.h>
 #include <esp_heap_caps.h>
@@ -22,8 +22,64 @@
 // in PSRAM for the duration of TFTLogo() instead of permanently in internal RAM.
 static PNG* _png = nullptr;
 
-TFT_eSPI tft = TFT_eSPI(240, 320);
-TFT_eSprite Screen    = TFT_eSprite(&tft);  // full-screen back buffer, drawn into PSRAM
+// ── LovyanGFX device: ST7789 240x320 on SPI2, backlight PWM ─────────────────
+// Same settings the TFT_eSPI build flags used: 40 MHz write, 20 MHz read,
+// RGB order, rotation 3 and inversion set at init (TFTInit).
+class LGFX_PLC : public lgfx::LGFX_Device {
+    lgfx::Panel_ST7789 _panel;
+    lgfx::Bus_SPI      _bus;
+    lgfx::Light_PWM    _light;
+public:
+    LGFX_PLC() {
+        {
+            auto c = _bus.config();
+            c.spi_host    = SPI2_HOST;
+            c.spi_mode    = 0;
+            c.freq_write  = 40000000;
+            c.freq_read   = 20000000;
+            c.spi_3wire   = false;
+            c.use_lock    = true;
+            // SPI DMA needs scripts/patch_lovyangfx.py on the S31 (8-byte aligned
+            // AXI-DMA descriptors); without it the first pushImage can hang.
+            c.dma_channel = SPI_DMA_CH_AUTO;
+            c.pin_sclk    = PIN_TFT_SCLK;
+            c.pin_mosi    = PIN_TFT_MOSI;
+            c.pin_miso    = -1;
+            c.pin_dc      = PIN_TFT_DC;
+            _bus.config(c);
+            _panel.setBus(&_bus);
+        }
+        {
+            auto c = _panel.config();
+            c.pin_cs        = PIN_TFT_CS;
+            c.pin_rst       = PIN_TFT_RST;
+            c.pin_busy      = -1;
+            c.panel_width   = 240;
+            c.panel_height  = 320;
+            c.offset_x      = 0;
+            c.offset_y      = 0;
+            c.readable      = false;
+            c.invert        = false;
+            c.rgb_order     = false;
+            c.dlen_16bit    = false;
+            c.bus_shared    = false;
+            _panel.config(c);
+        }
+        {
+            auto c = _light.config();
+            c.pin_bl      = PIN_TFT_BL;
+            c.invert      = false;
+            c.freq        = 5000;
+            c.pwm_channel = 0;
+            _light.config(c);
+            _panel.setLight(&_light);
+        }
+        setPanel(&_panel);
+    }
+};
+
+static LGFX_PLC tft;
+LGFX_Sprite Screen(&tft);   // full-screen back buffer, drawn into PSRAM
 
 static int16_t xpos = 40;
 static int16_t ypos = 60;
@@ -74,6 +130,7 @@ void TFTInit() {
     // Full-screen back buffer — uses PSRAM (150 KB) when BOARD_HAS_PSRAM is set,
     // falls back to internal SRAM if ps_malloc returns null.
     Screen.setColorDepth(16);
+    Screen.setPsram(true);
     void* buf = Screen.createSprite(320, 240);  // landscape: 320 wide × 240 tall
     if (buf)
         Log(NOTIFY, "TFT: Screen sprite OK (%s)\r\n",
@@ -218,15 +275,15 @@ void TFTDisplayAPInfo(const char* ssid) {
 #ifdef DISPLAY_TFT
 #include "Display.h"
 
+void TFTSetBrightness(uint8_t b) { tft.setBrightness(b); }
+
 void _hw_init() {
     Log(NOTIFY, "TFT Init");
     TFTInit();
-    ledcSetup(0, LEDC_BASE_FREQ, 12);
-    ledcAttachPin(LED_PIN, 0);
 }
 
 void _hw_clear()                    { TFTDisplayClear(); }
-void _hw_brightness(uint8_t b)      { ledcWrite(0, (4095 / 255) * b); }
+void _hw_brightness(uint8_t b)      { TFTSetBrightness(b); }
 void _hw_boot_log(const char* line) { TFTBootLog(line); }
 void _hw_ap_info(const char* ssid)  { TFTDisplayAPInfo(ssid); }
 #endif // DISPLAY_TFT

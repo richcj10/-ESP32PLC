@@ -1,3 +1,4 @@
+#include "HAL/Board.h"
 #include "FwUpdater.h"
 #include "MasterController.h"
 #include "Webportal.h"
@@ -652,4 +653,4 @@ bool FwUpdater::startBlVersionQuery(uint8_t slaveId) {
 }
 
 /* ── Global instance ────────────────────────────────────────────────────── */
-FwUpdater fwUpdater(Serial1, 20);
+FwUpdater fwUpdater(Serial1, PIN_RS485_DIR);

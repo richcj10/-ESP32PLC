@@ -6,14 +6,7 @@
 #define TFT 1
 #define OLED 2
 
-// use 12 bit precission for LEDC timer
-#define LEDC_TIMER_12_BIT  12
-
-// use 5000 Hz as a LEDC base frequency
-#define LEDC_BASE_FREQ     5000
-
-// TFT backlight PWM pin (LEDC channel 0, driven by _hw_brightness)
-#define LED_PIN            9
+// TFT backlight: PIN_TFT_BL (HAL/Board.h), PWM driven by LovyanGFX (TFT.cpp)
 
 void DisplaySaver();
 void DisplayTimeoutReset();

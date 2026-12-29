@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include <LittleFS.h>
 #include "WifiControl/WifiConfig.h"
+#include "HAL/Net/NetConfig.h"
 
 WiFiConfig wfconfig;
 MQTTConfig mqconfig;
@@ -128,6 +129,7 @@ void NetworkReset(bool openAP) {
     Preferences p;
     p.begin("wifi", false); p.clear(); p.end();
     p.begin("mqtt", false); p.clear(); p.end();
+    NetConfigClear();   // Ethernet static IP / failover timers (NVS "eth")
     // Legacy JSON configs would be migrated back into NVS on next boot — remove them
     LittleFS.remove("/WiFiconfig.json");
     LittleFS.remove("/MQTTconfig.json");

@@ -21,8 +21,7 @@ static unsigned long _swDebounce = 0;
 /* ── MCU fixed pins ──────────────────────────────────────────────────────── */
 
 void DigitalStart(void) {
-    pinMode(LED,     OUTPUT);
-    pinMode(USER_SW, INPUT);
+    pinMode(PIN_USER_LED, OUTPUT);
 }
 
 /* ── Shield I/O init ─────────────────────────────────────────────────────── */
@@ -41,18 +40,9 @@ void IOStart(void) {
 
     switch (GetDeviceType()) {
 
-    case 1:  /* ESP32-S3 standard shield */
-        _addInput(MP1INPUT);   /* 45 */
-        _addInput(MP2INPUT);   /* 48 */
-        _addInput(MP3INPUT);   /* 13 */
-        _addInput(MP4INPUT);   /* 14 */
-        _addOutput(MP1OUT);    /* 39 */
-        _addOutput(MP2OUT);    /* 41 */
-        _addOutput(MP3OUT);    /* 42 */
-        _addOutput(MP4OUT);    /* 40 */
-        _addOutput(MP5OUT);    /* 38 */
-        break;
-
+    // case 1 (ESP32-S3 shield on 45/48/13/14 + 38-42) does not exist on the S31:
+    // those pins are RGMII / TFT here. Type 2 (S31 shield via the RP2040) comes
+    // with the RP2040 host driver.
     default:
         break;
     }
@@ -91,7 +81,7 @@ void SetOutput(uint8_t n, bool val) {
 
 void ToggletUserLED(void) {
     _userLED = !_userLED;
-    digitalWrite(LED, _userLED);
+    digitalWrite(PIN_USER_LED, _userLED);
 }
 
 

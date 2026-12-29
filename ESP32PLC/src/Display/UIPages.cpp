@@ -2,6 +2,8 @@
 #include "TFT.h"
 #include "Devices/Log.h"
 #include <WiFi.h>
+#include "HAL/Net/NetManager.h"
+#include "HAL/Net/EthHAL.h"
 #include "Functions.h"
 #include "Sensors.h"
 #include "HAL/Digital/Digital.h"
@@ -41,8 +43,11 @@ static uint8_t _page = 0;
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 static void _wifiIcon(int x, int y) {
-    long rssi = WiFi.RSSI();
-    uint8_t level = (rssi > -65) ? 3 : (rssi > -80) ? 2 : 1;
+    // Link icon: full bars on Ethernet, signal strength on Wi-Fi, none otherwise
+    long rssi = NetRSSI();
+    uint8_t level = (NetActive() == NET_ETH) ? 3
+                  : !NetIsUp()               ? 0
+                  : (rssi > -65) ? 3 : (rssi > -80) ? 2 : 1;
     for (int b = 0; b < 3; b++) {
         int bh = 4 + b * 4;
         uint16_t col = ((uint8_t)(b + 1) <= level) ? (uint16_t)TFT_GREEN : (uint16_t)HDR_BG;
@@ -124,23 +129,32 @@ static void _drawNetwork() {
     Screen.setCursor(CONTENT_X, y);
     Screen.setTextColor(TFT_CYAN, HDR_BG); Screen.print("Mode: ");
     Screen.setTextColor(TFT_YELLOW, HDR_BG);
-    Screen.print(GetWiFiMode() == WIFI_AP_MODE ? "AP" : "STA");
+    Screen.print(NetLinkName());
     y += gap;
 
-    long rssi = WiFi.RSSI();
-    uint16_t rssiCol = (rssi > -65) ? TFT_GREEN : (rssi > -80) ? TFT_YELLOW : TFT_RED;
-    char rBuf[16];
-    snprintf(rBuf, sizeof(rBuf), "%ld dBm", rssi);
-    Screen.setCursor(CONTENT_X, y);
-    Screen.setTextColor(TFT_CYAN, HDR_BG); Screen.print("RSSI: ");
-    Screen.setTextColor(rssiCol, HDR_BG);      Screen.print(rBuf);
-    y += 14;
+    if (NetActive() == NET_ETH) {
+        char lBuf[24];
+        snprintf(lBuf, sizeof(lBuf), "%u Mbps %s", EthSpeedMbps(), EthFullDuplex() ? "FD" : "HD");
+        Screen.setCursor(CONTENT_X, y);
+        Screen.setTextColor(TFT_CYAN, HDR_BG);  Screen.print("Link: ");
+        Screen.setTextColor(TFT_GREEN, HDR_BG); Screen.print(lBuf);
+        y += 34;
+    } else {
+        long rssi = NetRSSI();
+        uint16_t rssiCol = (rssi > -65) ? TFT_GREEN : (rssi > -80) ? TFT_YELLOW : TFT_RED;
+        char rBuf[16];
+        snprintf(rBuf, sizeof(rBuf), "%ld dBm", rssi);
+        Screen.setCursor(CONTENT_X, y);
+        Screen.setTextColor(TFT_CYAN, HDR_BG); Screen.print("RSSI: ");
+        Screen.setTextColor(rssiCol, HDR_BG);      Screen.print(rBuf);
+        y += 14;
 
-    int barW = CARD_W - 20;
-    int barLen = (int)constrain(map(rssi, -100, -40, 0, barW), 0, barW);
-    Screen.fillRect(CONTENT_X, y, barW, 8, 0x2104);
-    Screen.fillRect(CONTENT_X, y, barLen, 8, rssiCol);
-    y += 20;
+        int barW = CARD_W - 20;
+        int barLen = (int)constrain(map(rssi, -100, -40, 0, barW), 0, barW);
+        Screen.fillRect(CONTENT_X, y, barW, 8, 0x2104);
+        Screen.fillRect(CONTENT_X, y, barLen, 8, rssiCol);
+        y += 20;
+    }
 
     unsigned long tot = millis() / 1000;
     char upBuf[20];

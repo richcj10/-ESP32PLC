@@ -4,23 +4,10 @@
 #define SREENTIMEOUT    20000
 #define AP_SCREEN_TIMEOUT 60000
 
-#define RXD2 16
-#define TXD2 17
-#define DIR 18
-
-#define LED 2
-#define USER_SW 0
-#define MP1INPUT 45
-#define MP2INPUT 48
-#define MP3INPUT 13
-#define MP4INPUT 14
-
-#define MP1OUT 39
-#define MP2OUT 41
-#define MP3OUT 42
-#define MP4OUT 40
-#define MP5OUT 38
-// #define MP6OUT   /* not wired */
+// Board pins (RS485, user LED, I2C, TFT, Ethernet, RP2040 link) live in HAL/Board.h.
+// PLC inputs/outputs move to the RP2040 I/O co-processor (S31 shield, device type 2).
+// The S3 user switch (GPIO0) is gone: GPIO0 is TFT reset on the S31.
+#include "HAL/Board.h"
 
 #define HIGHRSSI 56
 #define LOWRSSI 80

@@ -1,9 +1,10 @@
 #include "StatusLED.h"
 #include <Arduino.h>
-#include <FastLED.h>
+#include "Devices/FastLEDSafe.h"
 #include "Devices/Log.h"
 
-#define PIN 3
+#include "HAL/Board.h"
+#define PIN PIN_STATUS_LED
 #define NUMPIXELS 1
 char Brightness = 50;
 CRGB leds[NUMPIXELS];

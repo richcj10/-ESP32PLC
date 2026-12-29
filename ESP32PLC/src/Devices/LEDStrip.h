@@ -1,5 +1,6 @@
 #pragma once
-#include <FastLED.h>
+#include <Arduino.h>
+#include "Devices/FastLEDSafe.h"
 #include <AsyncUDP.h>
 #include <stdint.h>
 

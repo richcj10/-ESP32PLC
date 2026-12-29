@@ -7,6 +7,7 @@
 #include "HAL/DeviceConfig.h"
 #include "FileSystem/FSInterface.h"
 #include "WifiControl/WifiConfig.h"
+#include "HAL/Net/NetManager.h"
 #include "HAL/Digital/Digital.h"
 #include "HAL/Com/I2C.h"
 #include "Devices/StatusLED.h"
@@ -23,7 +24,6 @@ void setup() {
   SystemStart();
    delay(1);
   Log(DEBUG,">> SystemStart done");
-  pinMode(16, INPUT);
   LEDBoot();
   Log(DEBUG,">> QueryLocalDevice");
   QueryLocalDevice();
@@ -35,16 +35,16 @@ void setup() {
   // Inputs, Modbus and realtime modules run in their own high-priority task from
   // here on — before WiFi, so they keep running while WiFi/MQTT connect.
   StartControlTask();
-  DisplayLog("WiFi: Connecting...");
-  Log(DEBUG,">> SetupWiFi");
-  SetupWiFi();   // retries STA 3x then falls back to AP internally
+  DisplayLog("NET: Connecting...");
+  Log(DEBUG,">> NetStart");
+  NetStart();   // Ethernet first; Wi-Fi station / AP fallback (HAL/Net/NetManager)
   Log(DEBUG,">> setup_ota");
   setup_ota();
-  if (GetWiFiMode() == WIFI_AP_MODE) {
-    DisplayLog("WiFi: AP Mode");
+  if (NetIsAP()) {
+    DisplayLog("NET: AP Mode");
   } else {
     char _wip[48];
-    snprintf(_wip, sizeof(_wip), "WiFi: %s", GetIPStr().c_str());
+    snprintf(_wip, sizeof(_wip), "%s: %s", NetActive() == NET_ETH ? "ETH" : "WiFi", GetIPStr().c_str());
     DisplayLog(_wip);
   }
   delay(1);
@@ -62,8 +62,8 @@ void setup() {
   Serial.println("Setup Done!");
   Log(DEBUG,">> DisplayTimeoutReset");
   DisplayTimeoutReset();
-  Log(DEBUG,">> WiFiMode check");
-  if (GetWiFiMode() == WIFI_AP_MODE) {
+  Log(DEBUG,">> Net mode check");
+  if (NetIsAP()) {
     String apSsid = GetSanitizedHostname();
     DisplaySetAPMode(true, apSsid.c_str());
     DisplayAPInfo(apSsid.c_str());
@@ -98,7 +98,7 @@ void LoopStatsRead(uint32_t* maxUs, uint32_t* peakUs, uint32_t* avgUs, uint32_t*
 
 void loop() {
   uint32_t _t0 = micros();
-  WiFiRecoveryLoop();
+  NetLoop();
   CaptivePortalLoop();
   UIUpdateLoop();
   SensorUpdateLoop();

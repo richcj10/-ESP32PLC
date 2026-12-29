@@ -38,7 +38,7 @@ void SetForcedAPMode(bool forced);
 // openAP=true: next AP start is an open network (no password / no QR) — used by
 // the boot-button reset so the device can be reached without a working LCD.
 void FactoryReset(bool openAP = false);
-// Network reset — clears WiFi + MQTT only (keeps Remote.json, label, apps)
+// Network reset — clears WiFi + Ethernet + MQTT only (keeps Remote.json, label, apps)
 void NetworkReset(bool openAP = false);
 
 // Open-AP flag (NVS "apcfg"). Cleared when WiFi settings are saved from the web.

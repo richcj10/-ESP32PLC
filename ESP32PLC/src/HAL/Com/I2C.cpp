@@ -1,9 +1,10 @@
 #include "I2C.h"
 #include <Arduino.h>
 #include <Wire.h>
+#include "HAL/Board.h"
 
-static const uint8_t SCLPin = 15;
-static const uint8_t SDAPin = 7;
+static const uint8_t SCLPin = PIN_I2C_SCL;
+static const uint8_t SDAPin = PIN_I2C_SDA;
 
 void I2CStart(){
     Wire.begin(SDAPin, SCLPin);

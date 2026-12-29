@@ -22,6 +22,11 @@
 #include "Devices/Log.h"
 #include <esp_heap_caps.h>
 #include <nvs.h>
+#include <WiFi.h>
+#include "HAL/Board.h"
+#include "HAL/Net/NetManager.h"
+#include "HAL/Net/EthHAL.h"
+#include "HAL/Net/NetConfig.h"
 
 // ArduinoJson allocator that uses PSRAM so large device configs don't
 // exhaust internal DRAM.  Falls back to internal heap if PSRAM is full.
@@ -283,11 +288,24 @@ static void _devBodyHandler(AsyncWebServerRequest*, uint8_t *data, size_t len,
 static DNSServer _dns;
 static bool      _captive = false;
 
+// The captive portal follows the AP: it starts when the network manager opens
+// the setup/recovery AP and stops when Ethernet (or Wi-Fi) takes over.
 void CaptivePortalLoop() {
+    bool ap = NetIsAP();
+    if (ap && !_captive) {
+        _dns.start(53, "*", WiFi.softAPIP());
+        _captive = true;
+        Log(LOG, "Web: captive portal on — DNS wildcard -> %s\r\n", WiFi.softAPIP().toString().c_str());
+    } else if (!ap && _captive) {
+        _dns.stop();
+        _captive = false;
+        Log(LOG, "Web: captive portal off\r\n");
+    }
     if (_captive) _dns.processNextRequest();
 }
 
 static void _captiveRedirect(AsyncWebServerRequest *req) {
+    if (!_captive) { req->send(404); return; }
     req->redirect("http://192.168.4.1/");
 }
 
@@ -306,13 +324,10 @@ void WebStart(){
 
   Log(DEBUG,"Web Server Start!");
 
-  /* ── Captive portal (AP mode only) ───────────────────────────────────── */
-  if (GetWiFiMode() == WIFI_AP_MODE) {
-    _captive = true;
-    _dns.start(53, "*", WiFi.softAPIP());
-    Log(LOG, "Web: captive portal active — DNS wildcard → %s\r\n",
-        WiFi.softAPIP().toString().c_str());
-
+  /* ── Captive portal ────────────────────────────────────────────────────
+     Routes always registered; they only redirect while the AP is up
+     (CaptivePortalLoop starts/stops the DNS with the AP). */
+  {
     // OS-specific captive-portal detection URLs — must be before serveStatic
     server.on("/generate_204",               HTTP_GET, _captiveRedirect); // Android
     server.on("/gen_204",                    HTTP_GET, _captiveRedirect); // Android alt
@@ -393,21 +408,48 @@ void WebStart(){
   /* ── API routes first — must be before serveStatic ──────────────────── */
 
   /* ── Config: GET /config/wifi ──────────────────────────────────────────── */
+  // Network settings + live status. Wi-Fi fields kept at the top level for
+  // older pages/backups; Ethernet settings under "eth", live state under "link".
   server.on("/config/wifi", HTTP_GET, [](AsyncWebServerRequest *req) {
     Preferences p; p.begin("wifi", true);
     bool nvs = p.isKey("mode"); p.end();
-    char buf[280];
-    snprintf(buf, sizeof(buf),
-        "{\"mode\":%u,\"ssid\":\"%s\",\"host\":\"%s\",\"dhcp\":%u,\"ip\":\"%s\",\"nvs\":%s}",
-        (unsigned)GetWiFiMode(), GetSSID().c_str(), GetHostName().c_str(),
-        1, GetIPStr().c_str(), nvs ? "true" : "false");
-    req->send(200, "application/json", buf);
+    const NetConfig& nc = GetNetConfig();
+    StaticJsonDocument<768> d;
+    d["mode"] = GetWiFiMode();
+    d["ssid"] = GetSSID();
+    d["host"] = GetHostName();
+    d["dhcp"] = 1;
+    d["ip"]   = GetIPStr();
+    d["nvs"]  = nvs;
+    JsonObject e = d.createNestedObject("eth");
+    e["dhcp"] = nc.ethDhcp;
+    e["ip"]   = nc.ip;   e["mask"] = nc.mask; e["gw"] = nc.gw;
+    e["dns1"] = nc.dns1; e["dns2"] = nc.dns2;
+    e["wfb"]  = nc.wifiFallbackS;
+    e["hold"] = nc.ethHoldoffS;
+    JsonObject l = d.createNestedObject("link");
+    l["active"]   = NetLinkName();
+    l["ip"]       = NetIPStr();
+    l["eth_up"]   = EthLinkUp();
+    l["eth_ip"]   = EthHasIP() ? EthLocalIP().toString() : String("");
+    l["eth_mask"] = EthHasIP() ? EthSubnet().toString()  : String("");
+    l["eth_gw"]   = EthHasIP() ? EthGateway().toString() : String("");
+    l["eth_dns"]  = EthHasIP() ? EthDNS(0).toString()    : String("");
+    l["eth_mbps"] = EthSpeedMbps();
+    l["eth_fd"]   = EthFullDuplex();
+    l["eth_mac"]  = EthMacStr();
+    l["eth_phy"]  = EthPhyName();
+    l["rssi"]     = NetRSSI();
+    l["board"]    = BOARD_NAME;
+    String out;
+    serializeJson(d, out);
+    req->send(200, "application/json", out);
   });
 
   /* ── Config: POST /config/wifi ─────────────────────────────────────────── */
   server.on("/config/wifi", HTTP_POST,
     [](AsyncWebServerRequest *req) {
-        StaticJsonDocument<256> doc;
+        StaticJsonDocument<640> doc;
         if (deserializeJson(doc, _cfgBuf, _cfgBufLen)) {
             req->send(400, "application/json", "{\"ok\":false,\"error\":\"invalid JSON\"}");
             return;
@@ -419,6 +461,25 @@ void WebStart(){
         if (mode == 1 && strlen(ssid) == 0) {
             req->send(400, "application/json", "{\"ok\":false,\"error\":\"STA mode requires SSID\"}");
             return;
+        }
+        // Optional Ethernet block — validated before anything is saved
+        if (doc.containsKey("eth")) {
+            JsonObject e = doc["eth"];
+            NetConfig nc = GetNetConfig();
+            nc.ethDhcp = e["dhcp"] | true;
+            strlcpy(nc.ip,   e["ip"]   | "", sizeof(nc.ip));
+            strlcpy(nc.mask, e["mask"] | "255.255.255.0", sizeof(nc.mask));
+            strlcpy(nc.gw,   e["gw"]   | "", sizeof(nc.gw));
+            strlcpy(nc.dns1, e["dns1"] | "", sizeof(nc.dns1));
+            strlcpy(nc.dns2, e["dns2"] | "", sizeof(nc.dns2));
+            nc.wifiFallbackS = e["wfb"]  | (uint16_t)NET_WIFI_FALLBACK_S_DEFAULT;
+            nc.ethHoldoffS   = e["hold"] | (uint16_t)NET_ETH_HOLDOFF_S_DEFAULT;
+            String err;
+            if (!SaveNetConfig(nc, &err)) {
+                String r = String("{\"ok\":false,\"error\":\"") + err + "\"}";
+                req->send(400, "application/json", r);
+                return;
+            }
         }
         SaveWiFiConfig(mode, ssid, pass, host);
         Log(LOG, "Config: WiFi updated via web (mode=%u ssid=%s) — restarting\r\n", mode, ssid);

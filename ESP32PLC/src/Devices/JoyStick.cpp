@@ -24,6 +24,11 @@ static long          _lastUpdateMs = 0;
 // ── Public API ────────────────────────────────────────────────────────────────
 
 void JoyStickStart() {
+    // S31: the analog joystick (ADC on GPIO1, button on GPIO0) is gone — those pins are
+    // TFT backlight / reset. A PCF8574 I2C driver replaces it in a later step;
+    // until then the position reads NONE (default average) and the button reads released.
+    _btnRaw = _btnStatus = 1;
+    return;
     pinMode(1, INPUT);
     pinMode(0, INPUT);
     _btnRaw = _btnStatus = (char)digitalRead(0);
@@ -35,6 +40,7 @@ void JoyStickStart() {
 }
 
 void JoyStickUpdate() {
+    return;   // S31: no analog joystick — see JoyStickStart()
     unsigned long now = millis();
 
     char rawBtn = digitalRead(0);
